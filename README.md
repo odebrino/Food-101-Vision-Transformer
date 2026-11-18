@@ -40,3 +40,11 @@ Run `python cache_features.py` to extract training and validation features with 
 ## Score predictions
 
 Use the same `classification_scores(true_labels, predicted_labels)` function from `metrics.py` for both models. Pass the ground-truth IDs and the index of the highest-scoring class for each image in matching order. The function returns accuracy and macro F1 as fractions. Macro F1 averages over all ten classes and assigns zero to a class with no true or predicted examples. Run the synthetic checks with `python -m unittest test_metrics`.
+
+## Check the caches and train the linear heads
+
+Run `python train_heads.py --check-only` to verify the model names, manifest fingerprint, image IDs, class labels, split balance, and feature tensor shapes and values. This mode exits before constructing a classifier or writing checkpoints.
+
+When ready to train, run `python train_heads.py`. Each new linear head trains on CPU from cached features for five epochs using seed 42, batch size 16, cross-entropy and AdamW (learning rate 0.001, weight decay 0.01). The two heads use the same shuffled example order. Each model keeps the earliest epoch with the highest validation accuracy.
+
+The command writes `local-data/checkpoints/<model>.pt` for each head. Each file includes the selected head weights, model name, class map, manifest fingerprint, selected epoch, validation history and elapsed head-training time. To restore a classifier, build the corresponding pretrained model with `build_classifier(checkpoint["model"], len(checkpoint["classes"]))`, load `checkpoint["head_state_dict"]` into its `head`, and call `eval()`.
