@@ -68,7 +68,7 @@ def show_preview(output):
 @torch.inference_mode()
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--image-id", default="apple_pie/1011328", help="Test image ID from splits/manifest.csv")
+    parser.add_argument("--image-id", default="apple_pie/3779150", help="Test image ID from splits/manifest.csv")
     parser.add_argument("--output", type=Path, default=PROJECT_ROOT / "local-data/demo.png", help="Output PNG")
     parser.add_argument("--show", action="store_true", help="Display the saved PNG in a local window")
     args = parser.parse_args()
@@ -104,6 +104,7 @@ def main():
     model.head.load_state_dict(saved["head_state_dict"])
     with Image.open(photo_path) as source:
         photo = source.convert("RGB")
+    # Only pixels enter the model. The manifest label is for comparison.
     scores = model(image_transform()(photo).unsqueeze(0))
     if scores.shape != (1, len(classes)) or not torch.isfinite(scores).all():
         raise ValueError(f"Invalid class scores for {args.image_id}")

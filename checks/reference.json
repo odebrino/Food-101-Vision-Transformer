@@ -1,0 +1,11 @@
+{
+  "splits/classes.json": "87268ec946bb34e27db311b43cb68db4151bcc31ebb9e2762efb028841e5c97f",
+  "splits/manifest.csv": "39e9f68422b0f75a9834ffe9a20af5ccbbc59349c7c75d1f459c0541c9d6933e",
+  "checks/seed_check.csv": "92d52b31e3f084e30baeb5c500c4fba54d8fa49ef233adb5139807077a9d6631",
+  "local-data/test_predictions.csv": "a4c7017e2ba402c0968a59861a59cd50a9ee388ca8e8ceb3b4718744abe7e423",
+  "local-data/checkpoints/deit_tiny_patch16_224.fb_in1k.pt": "9a90c198cf336d4932581ba468644418dd2768b440fa1b8e8eea2ba2cc7acd19",
+  "local-data/checkpoints/resnet18.pt": "d4ad4c4b0ecde9679108b4ba108bd200572428a1283a5752ef8b9fb0310914ed",
+  "local-data/pretrained/deit_tiny.safetensors": "21d4764d94f6c3ffdb6da3581115a0a1ee2d505537d96883b540e54766407c9e",
+  "local-data/pretrained/resnet18-f37072fd.pth": "f37072fd47e89c5e827621c5baffa7500819f7896bbacec160b1a16c560e07ec",
+  "checks/seed_check_cpu.csv": "05c5dce75195d1e49a98f709f24a54e7cb21c7e005af116cf1ee4bcda4802df1"
+}

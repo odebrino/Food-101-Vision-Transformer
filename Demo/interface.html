@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Food-101 · Two desserts, two classifiers</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+:root{--ink:#163931;--muted:#46655c;--green:#00694e;--rust:#aa411f;--line:#c5d2c8;--paper:#fbfaf3}
+body{margin:0;background:var(--paper);color:var(--ink);font:24px/1.3 "Liberation Sans",Arial,sans-serif;font-variant-numeric:tabular-nums;overflow:hidden}
+main{width:1280px;height:720px;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(var(--fit,1));padding:0 56px}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between}
+header{height:74px;border-bottom:1px solid var(--line);font-size:20px;color:var(--muted)}
+header strong,.kicker{color:var(--green);font-size:18px;letter-spacing:1.9px;font-weight:bold;text-transform:uppercase}
+header strong{margin-right:22px}
+header span{display:flex;align-items:center;gap:20px}
+footer{height:84px;border-top:1px solid var(--line);gap:20px}
+#scene{height:562px;display:flex;flex-direction:column;justify-content:center;animation:arrive .32s ease-out}
+@keyframes arrive{from{opacity:.5;transform:translateY(4px)}}
+@keyframes bar{from{transform:scaleX(0)}}
+button,select{font:inherit;color:inherit;background:transparent;border:1px solid #aebfb4;border-radius:6px;cursor:pointer;padding:9px 16px;font-size:21px;font-weight:bold}
+button:hover,select:hover{background:#e2eee7}
+button:disabled{opacity:.38;cursor:default}
+button:focus-visible,select:focus-visible{outline:4px solid #bd582e;outline-offset:3px}
+#next{color:white;background:var(--green);border-color:var(--green);padding:11px 22px;min-width:235px}
+#next:hover{background:#124d40}
+#full{font-size:17px;padding:6px 12px}
+#progress{margin-right:auto;display:flex;gap:6px}
+#progress i{height:6px;background:#d7e0d9;width:24px}
+#progress .done{background:var(--green)}
+#position{font-size:19px;color:var(--muted)}
+.photo{display:grid;grid-template-columns:490px auto;align-items:center;gap:52px}
+.picture{position:relative;display:grid;place-items:center;width:490px;height:490px;background:#e8e9df}
+.picture img{display:block;width:100%;height:100%;position:absolute;object-fit:contain}
+.picture.wide{background:transparent}
+.picture.wide img{height:auto}
+h1,h2,p{margin:0}
+h1{font-size:48px;line-height:1.08;letter-spacing:-1.3px}
+h2{font-size:30px;line-height:1.16}
+p{color:var(--muted);line-height:1.36}
+.kicker+h1{margin-top:17px}
+.intro h1{font-size:59px;margin-bottom:22px}
+.intro p{font-size:28px;max-width:575px}
+.rule{margin-top:28px;padding-top:20px;border-top:1px solid var(--line)}
+.rule b{font-size:26px}
+.rule p{margin-top:8px;font-size:23px}
+.model{margin-top:18px}
+.model .row{font-weight:bold;font-size:24px;margin-bottom:4px}
+.score{display:grid;grid-template-columns:210px auto 94px;align-items:center;font-size:22px;height:33px;gap:12px}
+.score b{text-align:right;font-size:22px}
+.track{background:#e0e6df;height:13px}
+.track i{background:#6f9488;display:block;height:100%;transform-origin:left;animation:bar .55s ease-out}
+.first{color:var(--green);font-weight:bold}
+.first .track i{background:var(--green)}
+.wrong{color:var(--rust)}
+.wrong .track i{background:var(--rust)}
+.result h1{font-size:41px;margin-top:8px}
+.result .note{font-size:21px;border-top:1px solid var(--line);padding-top:12px;margin-top:16px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:46px;margin:27px 0}
+.duo article{display:flex;gap:22px;align-items:center}
+.duo img{width:222px;height:222px}
+.big{font-size:58px;line-height:1.05;font-weight:bold;letter-spacing:-2px;margin:10px 0}
+.good{color:var(--green)}
+.duo p{font-size:22px}
+.caption{margin-top:12px;font-size:25px;line-height:1.32}
+#scope{max-width:430px;font-size:22px}
+.summary{margin-top:24px;display:grid;grid-template-columns:670px auto;gap:50px}
+table{width:100%;border-collapse:collapse;font-size:24px}
+td,th{padding:10px 0;border-bottom:1px solid var(--line);text-align:right}
+th{font-size:19px;color:var(--muted)}
+td:first-child,th:first-child{text-align:left}
+tbody tr:last-child{font-weight:bold}
+.math{border-left:1px solid var(--line);padding-left:38px;display:flex;justify-content:center;flex-direction:column}
+.math .big{font-size:49px}
+.math p{font-size:22px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<main>
+<header><div><strong>Food-101</strong><span style="display:inline" id="stage"></span></div><span><span id="mode"></span><button id="full">Full screen</button></span></header>
+<section id="scene" aria-live="polite"></section>
+<footer><button id="back">← Back</button><span id="position"></span><div id="progress"></div><button id="next"></button></footer>
+</main>
+<script>
+const data=/*DATA*/null;
+const $=id=>document.getElementById(id);
+const cap=s=>s[0].toUpperCase()+s.slice(1);
+const count=n=>n.toLocaleString('en-US');
+const percent=(n,d)=>(100*n/d).toFixed(2)+'%';
+const actions=['View the input','Run both models','Reveal the label','Try the next photo','View the input','Run both models','Reveal the label','Compare both photos','Check all 2,500 photos','Keep only bread pudding','Exclude bread pudding','Restart'];
+const bread=data.labels.indexOf('bread pudding');
+const scores=[];
+function mismatch(i){
+ return scores[i]?.some((ranking,j)=>ranking[0].i!==data.cases[i].expected[j]);
+}
+let step=0,busy=false;
+const fit=()=>document.documentElement.style.setProperty('--fit',Math.min(innerWidth/1280,innerHeight/720));
+fit();window.addEventListener('resize',fit);
+$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{$('full').textContent='Use F11'});
+document.addEventListener('fullscreenchange',()=>{$('full').textContent=document.fullscreenElement?'Exit full screen':'Full screen'});
+function rank(logits){
+ const exps=logits.map(x=>Math.exp(x-Math.max(...logits)));
+ const sum=exps.reduce((a,b)=>a+b,0);
+ return exps.map((x,i)=>({dish:cap(data.labels[i]),value:100*x/sum,i})).sort((a,b)=>b.value-a.value);
+}
+function displayModel(name,list,truth,show){
+ const right=list[0].i===truth;
+ const flag=show?'<span class="'+(right?'good':'wrong')+'">'+(right?'Correct':'Incorrect')+'</span>':'';
+ let rows='';
+ for(const [j,obj] of list.slice(0,3).entries()){
+  const cls=j?'':'first'+(show&&!right?' wrong':'');
+  rows+='<div class="score '+cls+'"><span>'+obj.dish+'</span><div class="track"><i style="width:'+obj.value+'%"></i></div><b>'+obj.value.toFixed(1)+'%</b></div>';
+ }
+ return '<div class="model"><div class="row">'+name+flag+'</div>'+rows+'</div>';
+}
+function photo(index,phase){
+ const item=data.cases[index], second=index===1;
+ const truth=cap(data.labels[item.truth]);
+ const img='<div class="picture '+(second&&!phase?'wide':'')+'"><img alt="Test photograph '+(index+1)+'" src="'+(phase?item.crop:item.original)+'"></div>';
+ const start='<div class="photo">'+img;
+ if(phase===0){
+  const title=second?'Does this look like the same dish?':'Which dessert is this?';
+  const prompt=second?'The models will see a different photo. Will either one change its prediction?':'Choose a label before the models do. Apple pie, baklava or bread pudding?';
+  const context=second?'For the first photo, DeiT chose '+scores[0][0][0].dish.toLowerCase()+' and ResNet chose '+scores[0][1][0].dish.toLowerCase()+'. The weights stay fixed.':'We chose these two photos after evaluation. Both classifiers must choose one of ten dishes.';
+  return start+'<div class="intro"><div class="kicker">Test photo '+(index+1)+' of 2</div><h1>'+title+'</h1><p>'+prompt+'</p><div class="rule"><b>DeiT-Tiny and ResNet-18</b><p>'+context+'</p></div></div></div>';
+ }
+ if(phase===1){
+  if(second)return start+'<div class="intro"><div class="kicker">Model input</div><h1>Same weights, new pixels</h1><p>DeiT represents this crop with 192 features. ResNet uses 512. Each linear classifier converts its features into ten scores.</p><div class="rule"><b>Which score wins this time?</b><p>Each model picks the dish with the largest score. Neither can answer “unknown.”</p></div></div></div>';
+  return start+'<div class="intro"><div class="kicker">Model input</div><h1>One crop for both classifiers</h1><p>We resize the shorter side to 256 pixels, keep the central 224 × 224 pixels and normalize the RGB channels.</p><div class="rule"><b>1 image × 3 channels × 224 × 224</b><p>Only pixel values enter the networks. The test label stays hidden until we check the predictions.</p></div></div></div>';
+ }
+ const show=phase===3;
+ const [a,b]=scores[index].map(list=>list[0]);
+ const title=show?'Test label · '+truth:(a.i===b.i?'Both predict '+a.dish.toLowerCase():'The models disagree');
+ const da=a.i===item.truth, db=b.i===item.truth;
+ const outcome=da===db?(da?'Both are correct.':'Both miss this photo.')+' This photo contributes zero to the accuracy gap.':'Only '+(da?'DeiT':'ResNet')+' gets this photo right. This adds one correct prediction for that model.';
+ const note=show?outcome:'We show the top three softmax scores out of ten. Each model picks the highest score.';
+ return start+'<div class="result"><div class="kicker">'+(show?'Label check · '+item.id.split('/')[1]:'Predictions')+'</div><h1>'+title+'</h1>'+displayModel('DeiT-Tiny',scores[index][0],item.truth,show)+displayModel('ResNet-18',scores[index][1],item.truth,show)+'<p class="note">'+note+'</p></div></div>';
+}
+function comparison(){
+ const apple=data.labels.indexOf('apple pie');
+ const shares=scores.map(pair=>pair[0].find(v=>v.i===apple).value);
+ const higher=shares[0]>shares[1]?0:1;
+ const ranks=scores.map(pair=>pair[0][0].i);
+ const surprise=shares[0]!==shares[1] && ranks.every(y=>y===apple) && ranks[higher]!==data.cases[higher].truth && ranks[1-higher]===data.cases[1-higher].truth;
+ let html='<div class="kicker">DeiT-Tiny · apple pie score</div><h1>'+(surprise?'The wrong prediction got the higher score':'How did the apple pie score change?')+'</h1><div class="duo">';
+ data.cases.forEach((item,i)=>{
+  const right=ranks[i]===item.truth;
+  html+='<article><img src="'+item.crop+'" alt="'+data.labels[item.truth]+'"><div><p>Test label</p><h2>'+cap(data.labels[item.truth])+'</h2><div class="big '+(right?'good':'wrong')+'">'+shares[i].toFixed(1)+'%</div><b class="'+(right?'good':'wrong')+'">'+(ranks[i]===apple?(right?'Correct':'Incorrect'):'Chose '+data.labels[ranks[i]])+'</b></div></article>';
+ });
+ const actual=data.rows.filter(([y])=>y===bread);
+ const errors=actual.filter(([y,a])=>a===apple).length;
+ return html+'</div><p class="caption">Softmax ranks the choices for a photo. We have not calibrated these scores to estimate the chance of being right.</p><div class="rule"><b>Saved results show that DeiT called '+errors+' of '+actual.length+' bread puddings “apple pie.”</b></div>';
+}
+function results(scope){
+ const rows=data.rows.filter(([y])=>scope==='all'||(scope==='bread'?y===bread:y!==Number(scope)));
+ const n=rows.length;
+ const bins=[0,0,0,0];
+ for(const [y,a,b] of rows)bins[2*(a!==y)+(b!==y)]++;
+ const [both,left,right,neither]=bins;
+ const gap=left-right;
+ const overall=data.rows.reduce((total,[y,a,b])=>total+Number(y===a)-Number(y===b),0);
+ const title=scope==='all'?(gap===0?'The two models tie on accuracy':'Where does the '+Math.abs(gap)+'-photo lead come from?'):scope==='bread'?(gap===overall&&gap!==0?'Bread pudding explains the entire net gain':'How often did each model find bread pudding?'):gap===0?(scope===String(bread)?'The other nine dishes end in a tie':'The selected dishes tie on accuracy'):'How does the mix of dishes affect the result?';
+ const choices=[['all','All ten dishes'],['bread','Bread pudding only'],...data.labels.map((v,i)=>[String(i),'Exclude '+v])];
+ const options=choices.map(([v,name])=>'<option value="'+v+'" '+(v===scope?'selected':'')+'>'+name+'</option>').join('');
+ const rowsText=[['Both correct',both,both,both],['Only DeiT correct',left,left,0],['Only ResNet correct',right,0,right],['Both wrong',neither,0,0],['Total',n,both+left,both+right]];
+ const table=rowsText.map(r=>'<tr>'+r.map((v,i)=>'<td>'+(i?count(v):v)+'</td>').join('')+'</tr>').join('');
+ const fp=[1,2].map(j=>data.rows.filter(r=>r[0]!==bread&&r[j]===bread).length);
+ const expl=scope==='all'?'Only photos where exactly one model was correct change the gap. The other '+count(both+neither)+' contribute zero.':scope==='bread'?'Across the full test set, DeiT also called '+fp[0]+' other dishes bread pudding. ResNet did that '+fp[1]+' times.':gap===0?'Each got '+count(both+left)+' of '+count(n)+' right. We excluded photos by their true label. The models still had ten possible outputs.':'We filtered the test rows by true dish. Both classifiers still have ten possible outputs. The weights stayed fixed.';
+ return '<div class="row"><div class="kicker">Saved test predictions · '+count(n)+' photos</div><select aria-label="Test subset" id="scope">'+options+'</select></div><h1 style="font-size:43px">'+title+'</h1><div class="summary"><table><thead><tr><th>Outcome</th><th>Photos</th><th>DeiT right</th><th>ResNet right</th></tr></thead><tbody>'+table+'</tbody></table><div class="math"><h2>DeiT minus ResNet</h2><div class="big good">'+left+' − '+right+' = '+gap+'</div><p>'+percent(both+left,n)+' versus '+percent(both+right,n)+'</p><p style="margin-top:16px"><b>'+(gap>0?'+':'')+(100*gap/n).toFixed(2)+' percentage points</b></p></div></div><p class="caption" style="margin-top:25px">'+expl+'</p>';
+}
+function render(scope){
+ const scene=$('scene');
+ $('mode').textContent=step>=9?'Saved CPU results':data.saved?'Recorded CPU results':'Local CPU inference';
+ const warn=step<8?step%4>=2&&mismatch(Math.floor(step/4)):step===8&&(mismatch(0)||mismatch(1));
+ if(warn)$('mode').textContent='Warning · prediction differs from saved run';
+ $('mode').style.color=warn?'var(--rust)':'';
+ $('stage').textContent=step<8?'Test photo '+(1+Math.floor(step/4))+' of 2':step===8?'Error analysis':'Paired comparison';
+ scene.innerHTML=step<8?photo(Math.floor(step/4),step%4):step===8?comparison():results(scope??['all','bread',String(bread)][step-9]);
+ if($('scope'))$('scope').onchange=e=>render(e.target.value);
+ scene.getAnimations().forEach(a=>{a.currentTime=0;a.play()});
+ $('back').disabled=step===0;
+ $('position').textContent=(step+1)+' / 12';
+ $('progress').innerHTML=actions.map((_,j)=>'<i class="'+(j<=step?'done':'')+'"></i>').join('');
+ $('next').textContent=(data.saved?actions[step].replace('Run both models','Show predictions'):actions[step])+(step===11?' ↻':' →');
+}
+async function go(target){
+ if(busy||target<0)return;
+ if(target===2||target===6){
+  const i=Math.floor(target/4);
+  busy=true;
+  try{
+   $('next').textContent='Classifying…';
+   const raw=data.saved?data.saved[i]:await (await fetch('/predict/'+i,{cache:'no-store',signal:AbortSignal.timeout(12000)})).json();
+   scores[i]=raw.map(rank);
+  }catch(error){$('next').textContent='Retry prediction';$('mode').textContent='Local run unavailable · open the offline replay';return}
+  finally{busy=false}
+ }
+ step=target%12;
+ render();
+}
+$('next').onclick=()=>go(step+1);
+$('back').onclick=()=>go(step-1);
+document.addEventListener('keydown',e=>{
+ if(e.target.tagName==='SELECT'||e.repeat)return;
+ if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();go(step+1)}
+ if(e.key==='ArrowLeft')go(step-1);
+ if(e.key==='Home')go(0);
+});
+render();
+</script>
+</html>

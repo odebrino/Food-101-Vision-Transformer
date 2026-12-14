@@ -1,8 +1,49 @@
 # Food-101 Vision Transformer
 
-This project compares DeiT-Tiny and ResNet-18 on ten Food-101 categories. Both models use the image IDs in `splits/manifest.csv`. Each ID is a path relative to `food-101/images/`, with the `.jpg` extension omitted. The class map in `splits/classes.json` records both the project label and the original Food-101 label.
+**How much does the choice of frozen image encoder change which dishes we recognize?** With the same 1,000 training photos and five-epoch budget, the DeiT-Tiny classifier got 48 more test photos right than ResNet-18. Bread pudding accounted for the whole net difference in the reference run. The two classifiers made different mistakes on the other dishes but finished level there.
 
-The course ZIP includes the PowerPoint, Python source, splits, both pretrained backbones and trained heads, the demo photo and fallback PNG, and the reference predictions. For full training or evaluation, add the Food-101 data using the instructions below.
+| Frozen encoder | Head parameters | Selected epoch | Validation accuracy | Correct on test | Test accuracy | Macro F1 |
+|---|---:|---:|---:|---:|---:|---:|
+| DeiT-Tiny | 1,930 | 4 | 74.4% | 1,872 / 2,500 | 74.88% | 74.50% |
+| ResNet-18 | 5,130 | 5 | 78.0% | 1,824 / 2,500 | 72.96% | 71.90% |
+
+The validation ranking reversed on the test set. The test comparison covers these ten categories, selected checkpoints and preprocessing. Both the architecture and pretrained weights differ, so this experiment cannot isolate the effect of attention.
+
+## What runs from a fresh copy
+
+Run commands from the project root on Linux. For the course ZIP, start with `sha256sum -c SHA256SUMS` before generating anything. `RELEASE.json` identifies the source revision. See [the verification record](checks/VERIFICATION.md) for the numerical checks and known device differences.
+
+| Inputs | What you can verify |
+|---|---|
+| Git checkout or course ZIP, Python standard library | `python compare_predictions.py` checks test IDs and labels and scores the saved CPU predictions. |
+| Either copy with dependencies installed | `python -m unittest discover -v` runs the metric and pipeline tests without downloading images. |
+| Course ZIP with dependencies | The supplied backbones, selected heads and two photos support the commands below offline. The ZIP also carries the approved deck, movie and offline replay. |
+| Either copy plus the 3,750 images, official metadata and local backbones | Recreate the split, audit duplicates, extract features, fit heads and evaluate new checkpoints. Comparing parameters with the original heads also requires the two ZIP checkpoint files. |
+
+```sh
+python Demo/run.py --check
+python attention_row.py
+python predict.py .
+```
+
+The Git checkout omits the trained heads, pretrained weights, photos and offline replay. To run the ZIP examples there, copy `local-data/checkpoints/`, `local-data/pretrained/` and both example JPEGs from the ZIP, keeping their relative paths. Use the ZIP for the defense.
+
+## How to follow the experiment
+
+| Stage | Code | Input and decision |
+|---|---|---|
+| Split | `prepare_split.py` | Generates `splits/manifest.csv` and `splits/classes.json` from official IDs. Each image ID is relative to `food-101/images/` without the .jpg suffix. |
+| Freeze | `models.py`, `verify_models.py` | Disable backbone gradients and keep the backbone in evaluation mode to fix batch-normalization statistics. Verify that only the head changes. |
+| Cache | `image_batches.py`, `cache_features.py` | Apply one transform to both models. Save training and validation vectors in manifest order. No test row enters the cache. |
+| Fit | `train_heads.py` | Compute scores = W f(image) + b. The ten output rows each have 192 or 512 weights and one bias. Only W and b are optimized. |
+| Select | `train_heads.py` | Keep the first epoch attaining the best validation accuracy for each model. The five-epoch budget is fixed. |
+| Evaluate | `evaluate.py`, `metrics.py`, `compare_predictions.py` | Score the selected heads on the same test images. Macro F1 averages the ten class F1 scores, assigning zero when the denominator is zero. |
+
+## Where the 48 photos come from
+
+DeiT alone was right on 285 photos and ResNet alone on 237. The gap is (285 − 237) / 2,500 = 1.92 percentage points. For bread pudding, the corresponding counts are 65 and 17. On the other nine dishes each model got 1,730 of 2,250 right.
+
+DeiT recognized more true bread puddings (142/250 versus 94/250), but fewer of its bread-pudding guesses were correct as a fraction of all such guesses (142/224 versus 94/128). Those extra false positives already count as errors on the other true dishes.
 
 ## Set up the environment
 
@@ -42,61 +83,72 @@ Run `python verify_models.py` from the repository root. Both models receive the 
 
 On an RTX 4060 Laptop GPU, the pilot measured 317 images/s for DeiT-Tiny and 319 images/s for ResNet-18. Each measurement includes reading and transforming eight batches of 16 local training images, inference and copying features back to host memory, after two warm-up batches. At these rates, extracting features for 1,000 training and 250 validation images would take about four seconds per model. Model loading, writing features to disk and fitting the classifier are separate costs.
 
-## Cache features before training
+## Audit the split and reproduce the fit
 
-Run `python cache_features.py` to extract training and validation features with the frozen backbones. The script writes one file per model to `local-data/features/`. Load a file with `torch.load(path, map_location="cpu", weights_only=True)`. Its `train` and `validation` entries contain CPU feature tensors, integer labels and image IDs in manifest order. The stored manifest SHA-256 identifies the split. Regenerate the cache if the image data, split, backbone weights or preprocessing changes.
+`python checks/duplicates.py` groups decoded RGB images by dimensions and pixel digest. The 3,750 IDs represent 3,747 distinct images. One pair crosses training and test, and two pairs lie within test. Excluding the overlap and retaining one test copy per remaining group gives 1,870 versus 1,822 correct out of 2,497. This rescores the existing predictions. It does not retrain either model or detect near duplicates.
 
-## Score predictions
-
-Use the same `classification_scores(true_labels, predicted_labels)` function from `metrics.py` for both models. Pass the ground-truth IDs and the index of the highest-scoring class for each image in matching order. The function returns accuracy and macro F1 as fractions. Macro F1 averages over all ten classes and assigns zero to a class with no true or predicted examples. Run the synthetic checks with `python -m unittest test_metrics`.
-
-## Check the caches and train the linear heads
-
-Run `python train_heads.py --check-only` to verify the model names, manifest fingerprint, image IDs, class labels, split balance, and feature tensor shapes and values. This mode exits before constructing a classifier or writing checkpoints.
-
-When ready to train, run `python train_heads.py`. Each new linear head trains on CPU from cached features for five epochs using seed 42, batch size 16, cross-entropy and AdamW (learning rate 0.001, weight decay 0.01). The two heads use the same shuffled example order. Each model keeps the earliest epoch with the highest validation accuracy.
-
-The command writes `local-data/checkpoints/<model>.pt` for each head. Each file includes the selected head weights, model name, class map, manifest fingerprint, selected epoch, validation history and elapsed head-training time. To restore a classifier, build the corresponding pretrained model with `build_classifier(checkpoint["model"], len(checkpoint["classes"]))`, load `checkpoint["head_state_dict"]` into its `head`, and call `eval()`.
-
-## Evaluate the selected checkpoints
-
-From the repository root, run the CPU comparison against the same 2,500 held-out images. The separate output path keeps a copy of the reference predictions in `local-data/test_predictions.csv`.
+Use a new run directory each time. This example rebuilds the features on CPU. For exact replay on the matched GPU setup, change **only the cache command** to `python cache_features.py --device cuda`. Leave evaluation on CPU.
 
 ```sh
-python evaluate.py --device cpu --output local-data/test_predictions_reproduced.csv
-cmp local-data/test_predictions.csv local-data/test_predictions_reproduced.csv
+python cache_features.py --device cpu
+python train_heads.py --check-only
+python train_heads.py --run-dir local-data/runs/rebuild
+python evaluate.py --device cpu --checkpoint-dir local-data/runs/rebuild/checkpoints --output local-data/runs/rebuild/test.csv
+cmp local-data/test_predictions.csv local-data/runs/rebuild/test.csv
 ```
 
-| Model | Selected epoch | Correct / total | Test accuracy | Test macro F1 |
-|---|---:|---:|---:|---:|
-| DeiT-Tiny | 4 | 1,872 / 2,500 | 74.88% | 74.50% |
-| ResNet-18 | 5 | 1,824 / 2,500 | 72.96% | 71.90% |
+The cache stores the extraction device, library versions, transform, weight and manifest hashes, source JPEG digests, IDs, labels and feature tensors. Creation repeats the first, middle and last rows of each partition. Preflight verifies the metadata, ordered contents and source images. Rebuild legacy caches or stale features. Use `--cache-dir` to keep different devices separate.
 
-The evaluation defaults to `--device auto`, which uses CUDA when available. Run `python evaluate.py --device cuda --output local-data/test_predictions_cuda.csv` to keep any CUDA results in a separate file. On the RTX 4060 Laptop GPU used for the audit, DeiT-Tiny's predictions matched the reference, and one near-tied ResNet-18 prediction changed. That run gave ResNet-18 1,825 correct predictions (73.00% accuracy, 71.96% macro F1).
+Both heads train on CPU with seed 42, batch size 16, cross-entropy and AdamW (learning rate 0.001 and weight decay 0.01). A separate seeded generator gives both heads the same shuffled row order. Each checkpoint records the chosen weights, validation history, class map and cache identity.
 
-## Run the offline demo
+Training checks the supplied reference files when the original checkpoint folder is present. With no `--run-dir` or `--output`, training and evaluation each create a fresh directory under `local-data/runs/`. Evaluation prints the checkpoint paths and hashes. Omitting `--checkpoint-dir` selects the original ZIP heads, even after a new training run. To score those heads on the full subset, run `python evaluate.py --device cpu`. Use an unused output path if you specify one. The default device is automatic and can select CUDA.
 
-For the live presentation, activate `.venv` and run from the repository root:
+## How sensitive is the result?
+
+Run these from the project root after caching. The first command requires the supplied heads and the full test photos. The second uses the development pool only.
+
+```sh
+python checks/sensitivity.py
+python checks/validation_checks.py .
+```
+
+The first command refits both heads for seeds 42–51 and scores them on CPU. With CUDA features it defaults to exact comparison against `checks/seed_check.csv`. With CPU features it checks the original seed 42 labels and bounded parameter differences, reports every departure from the original table and requires an exact match to `checks/seed_check_cpu.csv`. Use `--mode exact` to insist on zero parameter difference and the original table. Other platforms may differ. Inspect the reported discrepancy before drawing conclusions.
+
+On the original features, DeiT won all ten runs by an average of 39.8 photos. Bread pudding accounted for 36.5 of those, or 91.7%. Seeds change initialization and minibatch order while the photos stay fixed. These runs cannot establish the result on a fresh set of dishes.
+
+The exploratory check varies which development photos are held out and fixes epoch five. DeiT won two of five folds, with 904 versus 900 correct across 1,250 cases. A separate 20-epoch check reports best validation accuracy only. See [the development results](checks/validation_output.txt). Neither check changed the chosen heads.
+
+## Run the defense demo
+
+Click the four-minute movie on slide 10 in PowerPoint Slide Show mode, or play `Demo/Food-101-Demo.mp4` separately. Advance to slide 11 after playback. The animation replays measured calculations with time for live commentary. The original photograph supplies the final predictions.
+
+The optional browser comparison runs with `bash Demo/Start-live.sh` from the extracted project root in the project Python environment. Open `Demo/Food-101-Demo.html` for the offline browser version. The course ZIP includes the demo guide at `Demo/README.md`.
+
+## Verify the additional slide results
+
+In a scratch extraction run `python Demo/Manim/measure.py .` to reconstruct the slide 4 token matrix. This regenerates files under `Demo/Manim/assets/`. Read rows 0, 105 and 155 of the array `z`, taking the first two features and the last feature.
+
+Run `python attention_row.py` from the extracted project root to reconstruct the attention values on slide 5 from the included apple-pie photo and DeiT weights. The script compares the reconstruction with the model's attention output.
+
+`predict.py` computes the first block's attention mixture separately for illustration. The actual DeiT blocks receive their original inputs. The script compares the resulting logits with each full classifier. `attention_row.py` independently reconstructs the projected attention output in block 12. One attention row cannot explain the final decision.
+
+## Run the single-model preview
+
+For the live presentation, activate `.venv` and run these commands from the extracted project folder. Press Esc after each prediction.
 
 ```sh
 python demo.py --show
+python demo.py --image-id bread_pudding/1084705 --output local-data/bread-pudding.png --show
 ```
 
-The command runs DeiT-Tiny on CPU using the shared evaluation transform. It requires the local backbone weights at `local-data/pretrained/deit_tiny.safetensors`, the trained head at `local-data/checkpoints/deit_tiny_patch16_224.fb_in1k.pt`, and the default test photo at `local-data/food-101/images/apple_pie/1011328.jpg`.
+The command runs DeiT-Tiny on CPU using the shared evaluation transform. It requires the local backbone weights at `local-data/pretrained/deit_tiny.safetensors`, the trained head at `local-data/checkpoints/deit_tiny_patch16_224.fb_in1k.pt`, and the default test photo at `local-data/food-101/images/apple_pie/3779150.jpg`.
 
-The command saves `local-data/demo.png` and displays it in a Tk window. Press Esc to close the window. Run `python demo.py` to save the PNG without Tk or a desktop session. The ZIP also provides `presentation/Demo fallback.png` for projection. The expected terminal output is:
-
-```text
-Image: apple_pie/1011328
-True label: apple pie
-DeiT-Tiny prediction: apple pie
-Preview: /path/to/Repository/local-data/demo.png
-```
-
-Use `--image-id` to select another test image listed in `splits/manifest.csv` and `--output` to save the PNG at a different path. If you run the script by its absolute path, it locates the inputs and default preview relative to the project folder.
+The first command saves `local-data/demo.png` and displays it in a Tk window. The second uses another test photo, `bread_pudding/1084705`. DeiT-Tiny predicts apple pie for both. The saved ResNet-18 predictions are baklava and apple pie, respectively. Only DeiT-Tiny runs live. The second example illustrates an error both models made. Remove `--show` to run headlessly. The ZIP includes `presentation/Demo fallback.png` and `presentation/Bread pudding fallback.png` for projection.
 
 ## Credits
 
-Food-101 comes from Lukas Bossard, Matthieu Guillaumin and Luc Van Gool, ECCV 2014. The example photograph is the test image `apple_pie/1011328`. [Food-101 dataset](https://data.vision.ee.ethz.ch/cvl/datasets_extra/food-101/)
+Food-101 comes from Lukas Bossard, Matthieu Guillaumin and Luc Van Gool, ECCV 2014. The demo photographs are the test images `apple_pie/3779150` and `bread_pudding/1084705`. [Food-101 dataset](https://data.vision.ee.ethz.ch/cvl/datasets_extra/food-101/)
 
 The project uses the [timm DeiT implementation](https://github.com/huggingface/pytorch-image-models) and [Torchvision ResNet-18 and Food-101 APIs](https://github.com/pytorch/vision). The project freezes both feature extractors, trains a new ten-class linear head for each, and compares them on a common split. See `licenses/` for the DeiT-Tiny model's Apache 2.0 terms and the Torchvision library license.
+
+The original [DeiT research repository](https://github.com/facebookresearch/deit) describes the model family. The executable backbone here comes from timm. Torchvision supplies the ResNet architecture, Food-101 loader and preprocessing. The project code defines the subset, frozen wrappers, cache checks, paired head training, validation selection, scoring, sensitivity experiments and inference traces. AI assistance included implementation, testing and documentation of the reproducibility checks.

@@ -10,6 +10,8 @@ from tempfile import TemporaryDirectory
 
 import torch
 
+from artifacts import HEADS, new_output, sha256, verify_reference
+from cache_features import fingerprint
 from image_batches import load_batch
 from metrics import classification_scores
 from models import DEIT, RESNET, build_classifier, image_transform
@@ -20,9 +22,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto",
                         help="Evaluation device. Auto uses CUDA when available.")
-    parser.add_argument("--output", type=Path, default=Path("local-data/test_predictions.csv"),
-                        help="Output CSV path.")
+    parser.add_argument("--output", type=Path, help="New CSV path. Existing files are protected.")
+    parser.add_argument("--checkpoint-dir", type=Path, default=HEADS,
+                        help="Use the supplied heads or a training run’s checkpoints directory.")
     args = parser.parse_args()
+    if args.checkpoint_dir.resolve() == HEADS.resolve():
+        verify_reference()
+    output = new_output(args.output, "evaluate", "test_predictions.csv")
     device_name = args.device
     if device_name == "auto":
         device_name = "cuda" if torch.cuda.is_available() else "cpu"
@@ -43,10 +49,13 @@ def main():
     transform = image_transform()
     models = {}
     for name in (DEIT, RESNET):
-        path = Path("local-data/checkpoints") / f"{name}.pt"
+        path = args.checkpoint_dir / f"{name}.pt"
         saved = torch.load(path, map_location="cpu", weights_only=True)
         if saved["manifest_sha256"] != digest or saved["classes"] != classes or saved["model"] != name:
             raise ValueError(f"{name}: checkpoint and test manifest must match.")
+        if "provenance" in saved and saved["provenance"] != fingerprint(name, transform):
+            raise ValueError(f"{name}: checkpoint provenance differs from current settings.")
+        print(f"Head {path} (SHA-256 {sha256(path)})")
         model = build_classifier(name, len(classes))
         model.head.load_state_dict(saved["head_state_dict"])
         models[name] = model.to(device).eval()
@@ -68,8 +77,6 @@ def main():
         print(f"{name}: {correct}/{len(rows)}, accuracy {metrics['accuracy']:.2%}, "
               f"macro F1 {metrics['macro_f1']:.2%}")
 
-    output = args.output
-    output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as staging:
         path = Path(staging) / output.name
         with path.open("w", newline="") as stream:
@@ -77,7 +84,8 @@ def main():
             writer.writerow(["image_id", "true_label", *models])
             writer.writerows(zip((row["image_id"] for row in rows), labels,
                                  *predictions.values(), strict=True))
-        path.replace(output)
+        output.hardlink_to(path)
+    print(f"Predictions: {output}")
 
 
 if __name__ == "__main__":

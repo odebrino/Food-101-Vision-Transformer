@@ -1,0 +1,4 @@
+splits/*.csv -text
+splits/classes.json -text
+checks/seed_check*.csv -text whitespace=cr-at-eol
+local-data/test_predictions.csv -text whitespace=cr-at-eol

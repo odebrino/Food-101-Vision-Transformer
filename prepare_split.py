@@ -78,7 +78,7 @@ def prepare(root, output):
         writer.writerows(rows)
     (output / "classes.json").write_text(json.dumps(class_map, indent=2) + "\n", encoding="utf-8")
     preview.save(root / "training-preview.jpg", quality=90)
-    print(f"Verified {len(seen):,} unique RGB images across {len(selected)} classes.")
+    print(f"Verified {len(seen):,} distinct image IDs with decodable RGB data across {len(selected)} classes.")
     for split in ("train", "validation", "test"):
         print(f"{split}: {sum(counts[split, label] for label in range(10)):,}")
 

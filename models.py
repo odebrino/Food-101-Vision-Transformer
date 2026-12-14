@@ -21,6 +21,7 @@ class DishClassifier(nn.Module):
 
     def train(self, mode=True):
         super().train(mode)
+        # Keep batch-normalization statistics fixed during head training.
         self.backbone.eval()
         return self
 
