@@ -7,7 +7,9 @@
 | DeiT-Tiny | 1,930 | 4 | 74.4% | 1,872 / 2,500 | 74.88% | 74.50% |
 | ResNet-18 | 5,130 | 5 | 78.0% | 1,824 / 2,500 | 72.96% | 71.90% |
 
-The validation ranking reversed on the test set. The test comparison covers these ten categories, selected checkpoints and preprocessing. Both the architecture and pretrained weights differ, so this experiment cannot isolate the effect of attention.
+ResNet led by 9 photos on the 250-image validation set, which selected the checkpoints. DeiT led by 48 on the separate test set. These are different samples. The reversal alone cannot tell us why it happened. The encoders also differ in capacity, pretraining and feature width, so this comparison cannot isolate the effect of attention.
+
+**Does the resize method matter?** A [separate check on 1,250 development photos](#does-preprocessing-change-the-comparison) found that switching to DeiT’s input settings helped DeiT in all five folds. The headline scores above retain the original shared preprocessing.
 
 ## What runs from a fresh copy
 
@@ -35,7 +37,7 @@ The Git checkout omits the trained heads, pretrained weights, photos and offline
 | Split | `prepare_split.py` | Generates `splits/manifest.csv` and `splits/classes.json` from official IDs. Each image ID is relative to `food-101/images/` without the .jpg suffix. |
 | Freeze | `models.py`, `verify_models.py` | Disable backbone gradients and keep the backbone in evaluation mode to fix batch-normalization statistics. Verify that only the head changes. |
 | Cache | `image_batches.py`, `cache_features.py` | Apply one transform to both models. Save training and validation vectors in manifest order. No test row enters the cache. |
-| Fit | `train_heads.py` | Compute scores = W f(image) + b. The ten output rows each have 192 or 512 weights and one bias. Only W and b are optimized. |
+| Fit | `train_heads.py` | Compute scores = W f(image) + b. The ten output rows each have 192 or 512 weights and one bias. Only W and b are optimized. The same `fit_epochs` loop serves the main run, repeated seeds and folds. |
 | Select | `train_heads.py` | Keep the first epoch attaining the best validation accuracy for each model. The five-epoch budget is fixed. |
 | Evaluate | `evaluate.py`, `metrics.py`, `compare_predictions.py` | Score the selected heads on the same test images. Macro F1 averages the ten class F1 scores, assigning zero when the denominator is zero. |
 
@@ -53,7 +55,7 @@ On Linux with Python 3.12, create and activate a virtual environment from the pr
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install torch==2.11.0 torchvision==0.26.0 --index-url https://download.pytorch.org/whl/cpu
-python -m pip install timm==1.0.31 Pillow==13.0.0 safetensors==0.8.0
+python -m pip install timm==1.0.31 Pillow==13.0.0 safetensors==0.8.0 numpy==2.5.4
 python -c "import tkinter"
 ```
 
@@ -67,7 +69,7 @@ The versioned split regenerates byte for byte with Python 3.12, Torchvision 0.26
 python prepare_split.py
 ```
 
-The script selects the first ten official classes alphabetically. Within each class, it sorts the official training IDs and shuffles them with a single Python random generator seeded with 42. The first 100 images go to training and the following 25 to validation. All 250 official test images per class go to the project test set. The script checks split membership, unique IDs, labels and RGB decoding, and saves a labeled training preview to `local-data/training-preview.jpg`. Local image data stays outside version control.
+Taking the first ten official classes alphabetically keeps the experiment small and uses a rule independent of model scores. It gives no guarantee that the ten dishes represent the other 91. Within each class, it sorts the official training IDs and shuffles them with a single Python random generator seeded with 42. The first 100 images go to training and the following 25 to validation. All 250 official test images per class go to the project test set. The script checks split membership, unique IDs, labels and RGB decoding, and saves a labeled training preview to `local-data/training-preview.jpg`. Local image data stays outside version control.
 
 The local dataset copy contains the official class list and partition metadata plus the 3,750 selected JPEGs retrieved from the [Food-101 archive mirror](https://www.kaggle.com/datasets/dansbecker/food-101). Use the manifest to access images in this subset. The preparation script also works with the full archive.
 
@@ -118,6 +120,22 @@ On the original features, DeiT won all ten runs by an average of 39.8 photos. Br
 
 The exploratory check varies which development photos are held out and fixes epoch five. DeiT won two of five folds, with 904 versus 900 correct across 1,250 cases. A separate 20-epoch check reports best validation accuracy only. See [the development results](checks/validation_output.txt). Neither check changed the chosen heads.
 
+## Does preprocessing change the comparison?
+
+The main experiment uses the ResNet input settings for both encoders so that both receive identical pixels. That choice may favor one encoder. To check sensitivity, run `python checks/preprocessing.py` from the project root after caching. It needs both local backbones and the 1,250 development images. It reads no test photos or test predictions.
+
+For each encoder, we refit the head with each input configuration. Each fold holds out 25 images per dish and trains on the other 100. Every photo is held out once. We fix seed 42 and score epoch five without selecting an epoch on the held-out fold. The shorter edge changes from 256 pixels with bilinear interpolation to 248 with bicubic interpolation. Both settings center-crop to 224 × 224 and use the same normalization.
+
+| Held-out development predictions | 256, bilinear | 248, bicubic | Change |
+|---|---:|---:|---:|
+| DeiT-Tiny | 904 / 1,250 (72.32%) | 936 / 1,250 (74.88%) | +32 |
+| ResNet-18 | 900 / 1,250 (72.00%) | 901 / 1,250 (72.08%) | +1 |
+| DeiT advantage | 4 photos | 35 photos | +31 |
+
+For DeiT, 73 errors became correct and 41 correct answers became errors. The net gains by fold were +9, +5, +9, +8 and +1. Comparing each encoder with its own recommended settings gives 936 versus 900, a difference of 36 photos (2.88 percentage points). [Paired counts for all four conditions](checks/preprocessing_output.txt)
+
+**Interpretation.** The gap depends on input preparation in this development pool. Resizing and interpolation changed together, so we cannot separate their effects. The folds share training examples and the reference test result was already known. This exploratory comparison did not select a new model. The identical 74.88% values for 936/1,250 and 1,872/2,500 come from different experiments.
+
 ## Run the defense demo
 
 Click the four-minute movie on slide 10 in PowerPoint Slide Show mode, or play `Demo/Food-101-Demo.mp4` separately. Advance to slide 11 after playback. The animation replays measured calculations with time for live commentary. The original photograph supplies the final predictions.
@@ -134,16 +152,14 @@ Run `python attention_row.py` from the extracted project root to reconstruct the
 
 ## Run the single-model preview
 
-For the live presentation, activate `.venv` and run these commands from the extracted project folder. Press Esc after each prediction.
+For a CPU preview, activate `.venv` and run these commands in the ZIP folder. Remove `--show` for headless use.
 
 ```sh
 python demo.py --show
 python demo.py --image-id bread_pudding/1084705 --output local-data/bread-pudding.png --show
 ```
 
-The command runs DeiT-Tiny on CPU using the shared evaluation transform. It requires the local backbone weights at `local-data/pretrained/deit_tiny.safetensors`, the trained head at `local-data/checkpoints/deit_tiny_patch16_224.fb_in1k.pt`, and the default test photo at `local-data/food-101/images/apple_pie/3779150.jpg`.
-
-The first command saves `local-data/demo.png` and displays it in a Tk window. The second uses another test photo, `bread_pudding/1084705`. DeiT-Tiny predicts apple pie for both. The saved ResNet-18 predictions are baklava and apple pie, respectively. Only DeiT-Tiny runs live. The second example illustrates an error both models made. Remove `--show` to run headlessly. The ZIP includes `presentation/Demo fallback.png` and `presentation/Bread pudding fallback.png` for projection.
+Only DeiT runs in this preview. It predicts apple pie for both images. The second is a bread pudding that both classifiers missed. `Demo/run.py --check` runs both classifiers on both examples.
 
 ## Credits
 

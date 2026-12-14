@@ -73,33 +73,38 @@ def preflight(cache_dir=FEATURES):
     return caches, classes
 
 
-def train_head(name, cache, classes, seed=42, *, verbose=True):
+def fit_epochs(train_x, train_y, held_x, seed, epochs):
+    """Yield the live head and its held-out predictions after each epoch."""
     torch.manual_seed(seed)
     # Head widths differ, so use a separate generator for the common batch order.
     shuffle = torch.Generator().manual_seed(seed)
-    head = torch.nn.Linear(WIDTHS[name], len(classes))
+    head = torch.nn.Linear(train_x.shape[1], 10)
     optimizer = torch.optim.AdamW(head.parameters(), lr=0.001, weight_decay=0.01)
-    train = cache["train"]
-    validation = cache["validation"]
-    history = []
-    best_accuracy = -1.0
-    start = perf_counter()
-    for epoch in range(1, 6):
+    for epoch in range(1, epochs + 1):
         head.train()
-        indices = torch.randperm(len(train["labels"]), generator=shuffle)
-        for batch in indices.split(16):
+        for batch in torch.randperm(len(train_y), generator=shuffle).split(16):
             optimizer.zero_grad()
-            scores = head(train["features"][batch])
-            loss = torch.nn.functional.cross_entropy(scores, train["labels"][batch])
+            loss = torch.nn.functional.cross_entropy(head(train_x[batch]), train_y[batch])
             if not torch.isfinite(loss):
-                raise ValueError(f"{name}: non-finite training loss at epoch {epoch}.")
+                raise ValueError(f"Non-finite training loss at epoch {epoch}.")
             loss.backward()
             optimizer.step()
 
         head.eval()
         with torch.no_grad():
-            predictions = head(validation["features"]).argmax(1)
-            metrics = classification_scores(validation["labels"].tolist(), predictions.tolist())
+            predictions = head(held_x).argmax(1)
+        yield head, predictions
+
+
+def train_head(name, cache, classes, seed=42, *, verbose=True):
+    train = cache["train"]
+    validation = cache["validation"]
+    history = []
+    best_accuracy = -1.0
+    start = perf_counter()
+    steps = fit_epochs(train["features"], train["labels"], validation["features"], seed, 5)
+    for epoch, (head, predictions) in enumerate(steps, start=1):
+        metrics = classification_scores(validation["labels"].tolist(), predictions.tolist())
         history.append({"epoch": epoch, **metrics})
         # Retain the earlier epoch on a validation tie.
         if metrics["accuracy"] > best_accuracy:

@@ -4,7 +4,7 @@ The comparison uses the first ten alphabetical Food-101 classes. The reference p
 
 ## Tested setup
 
-Linux, Python 3.12.16, PyTorch 2.11.0+cu128, Torchvision 0.26.0+cu128, timm 1.0.31, Pillow 13.0.0, safetensors 0.8.0, NumPy 2.5.4 and an RTX 4060 Laptop GPU. CPU calculations used up to four PyTorch threads. The CPU replay used the same installed wheels with CUDA hidden during scoring. The CPU-only wheel distribution and other machines were not tested.
+Linux, Python 3.12.16, PyTorch 2.11.0+cu128, Torchvision 0.26.0+cu128, timm 1.0.31, Pillow 13.0.0, safetensors 0.8.0, NumPy 2.5.4 and an RTX 4060 Laptop GPU. CPU calculations used up to four PyTorch threads. We also installed PyTorch 2.11.0+cpu and Torchvision 0.26.0+cpu in a separate Python 3.12.16 environment. The CPU-only build regenerated the features, selected epochs 4 and 5, reproduced all 2,500 paired prediction rows byte for byte and matched all ten rows of the CPU seed table. Both environments ran on the same laptop. Other hardware can produce numerical differences.
 
 ## Reference replay
 
@@ -16,9 +16,15 @@ Linux, Python 3.12.16, PyTorch 2.11.0+cu128, Torchvision 0.26.0+cu128, timm 1.0.
 | New heads scored on CPU | The rebuilt CSV matched the reference byte for byte for both CUDA and CPU training features. The two correct counts were 1,872 and 1,824. |
 | Additional validation checks | The five held-out fold differences were −1, +2, +17, −2 and −12. The two 20-epoch mean best validation accuracies were 77.76% and 78.88%. [Full output](validation_output.txt) |
 | Write protection | Modified class metadata and a damaged reference head each stopped training. Attempts to reuse the original checkpoint directory or prediction CSV failed. The reference hashes were unchanged. |
-| Regression tests | 17 tests cover metrics, ordered rows, stale preprocessing, changed input digests, invalid values, device and head comparisons, reference protection and duplicate groups. |
+| Regression tests | 20 tests cover disjoint fold membership, paired gains and losses, validation ties, metrics, ordered rows, stale preprocessing, changed input digests, invalid values, device and head comparisons, reference protection and duplicate groups. |
 
 Exact head equality refers to the learned parameters. A newly serialized checkpoint also records elapsed training time and provenance, so its file digest can differ. The evaluation log identifies the actual head files and digests it used.
+
+## Input preprocessing control
+
+Run `python checks/preprocessing.py` after extracting the standard features. The script reuses the same `fit_epochs` loop as the main study. It calculates correctness for each held-out image at epoch five instead of choosing a checkpoint on that fold. It checks matching image IDs, labels and JPEG digests for each pair of input settings. No model file is updated.
+
+We repeated the run in a directory with only the 1,250 development JPEGs, local backbones, split metadata and development features available to the script. It reproduced [the recorded output](preprocessing_output.txt) exactly. DeiT improved on every fold under the bicubic 248-pixel resize. ResNet lost four, gained seven, tied, lost two and tied, for a net gain of one. These results describe sensitivity to preprocessing. They do not measure a new held-out test accuracy.
 
 ## Separate extraction from inference
 

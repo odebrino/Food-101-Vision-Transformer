@@ -1,0 +1,12 @@
+deit_tiny_patch16_224.fb_in1k: verified 1,000 training and 250 validation vectors (192 features).
+resnet18: verified 1,000 training and 250 validation vectors (512 features).
+Feature device cuda | DeiT recipe {'input_size': (3, 224, 224), 'interpolation': 'bicubic', 'mean': (0.485, 0.456, 0.406), 'std': (0.229, 0.224, 0.225), 'crop_pct': 0.9, 'crop_mode': 'center'}
+deit_tiny_patch16_224.fb_in1k | ResNet recipe | folds [178, 174, 192, 177, 183] | 904/1250 | 72.32%
+deit_tiny_patch16_224.fb_in1k | DeiT recipe | folds [187, 179, 201, 185, 184] | 936/1250 | 74.88%
+deit_tiny_patch16_224.fb_in1k, DeiT vs ResNet recipe | first only 73, second only 41, net +32
+resnet18 | ResNet recipe | folds [179, 172, 175, 179, 195] | 900/1250 | 72.00%
+resnet18 | DeiT recipe | folds [175, 179, 175, 177, 195] | 901/1250 | 72.08%
+resnet18, DeiT vs ResNet recipe | first only 36, second only 35, net +1
+ResNet recipe, DeiT vs ResNet encoder | first only 131, second only 127, net +4
+DeiT recipe, DeiT vs ResNet encoder | first only 143, second only 108, net +35
+Each with its own recipe, DeiT vs ResNet | first only 144, second only 108, net +36
