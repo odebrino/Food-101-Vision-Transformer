@@ -65,6 +65,7 @@ def main():
     for start in range(0, len(rows), 16):
         batch = rows[start:start + 16]
         images, _ = load_batch(batch, transform, device)
+        # Give both models the same batch of test images.
         for name, model in models.items():
             scores = model(images)
             if scores.shape != (len(batch), len(classes)) or not torch.isfinite(scores).all():
