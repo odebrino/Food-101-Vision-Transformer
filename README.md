@@ -4,11 +4,19 @@
 
 We trained a linear classifier on 100 photos per dish using frozen features from DeiT-Tiny and ResNet-18. The [report](presentation/Food-101-Report.pdf) and [slides](presentation/Food-101-Next-Experiment.pptx) describe the comparison.
 
-Extract the download and run the commands below from `Project/`. It includes the 3,750 images from [Food-101](https://data.vision.ee.ethz.ch/cvl/datasets_extra/food-101/), split metadata, pretrained weights and trained classifiers.
+## Can one patch change a distant one?
 
-From a Git clone, run `python compare_predictions.py` to check the saved scores with Python alone. For training or inference in the clone, copy the contents of `Project/local-data/` from the download into `local-data/` at the repository root.
+We cover a 16 × 16 patch of an apple pie photo and track how far the change spreads through ResNet-18 and DeiT-Tiny.
+
+[![Animation comparing both models as a patch in the lower left of the photo is hidden](presentation/Food-101-Demo.webp)](https://github.com/odebrino/Food-101-Vision-Transformer/releases/download/food101-v1.0/Food-101-Demo.mp4)
+
+[Download the full video (MP4, 1080p, 4 min)](https://github.com/odebrino/Food-101-Vision-Transformer/releases/download/food101-v1.0/Food-101-Demo.mp4) · [Follow the calculations by timestamp](Demo/Manim/README.md)
 
 ## Setup
+
+Extract the code and dataset ZIP and run the commands below from `Project/`. The folder includes 3,750 images from [Food-101](https://data.vision.ee.ethz.ch/cvl/datasets_extra/food-101/), split metadata, pretrained weights and trained classifiers.
+
+From a Git clone, run `python compare_predictions.py` to check the saved scores with Python alone. For training or inference in the clone, copy the contents of `Project/local-data/` from the download into `local-data/` at the repository root.
 
 We used Python 3.12 on Linux. For a CPU installation, run
 
